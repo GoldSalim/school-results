@@ -3,6 +3,8 @@ import { requireAdmin } from '@/lib/rbac';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import StudentForm from './student-form';
 import StudentActions from './student-actions';
+import TableSearch from '@/components/form/TableSearch';
+import Pagination from '@/components/form/Pagination';
 
 export default async function StudentsPage() {
   const { schoolId } = await requireAdmin();
@@ -21,9 +23,12 @@ export default async function StudentsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#0A1F44]">Students</h1>
-        <p className="text-sm text-slate-500">Manage student records and admission numbers.</p>
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-[#0A1F44]">Students</h1>
+          <p className="text-sm text-slate-500">Manage student records and admission numbers.</p>
+        </div>
+        <TableSearch />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -109,6 +114,8 @@ export default async function StudentsPage() {
                 </div>
               )}
             </CardContent>
+            {/* Added Pagination here */}
+            <Pagination />
           </Card>
         </div>
       </div>

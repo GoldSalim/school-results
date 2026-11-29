@@ -7,13 +7,17 @@ export default async function Home() {
   const session = await auth();
   
   if (!session?.user) {
-    redirect('/login'); // Student Login
+    redirect('/login');
   }
   
   const role = (session.user as any).role;
   
   if (role === 'ADMIN') {
     redirect('/admin/dashboard');
+  } else if (role === 'TEACHER') {
+    redirect('/teacher/dashboard');
+  } else if (role === 'PARENT') {
+    redirect('/parent/dashboard');
   } else {
     redirect('/student/dashboard');
   }

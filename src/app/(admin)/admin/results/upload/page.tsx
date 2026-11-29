@@ -25,7 +25,12 @@ export default async function UploadResultsPage() {
 
       <Card className="border-slate-200 shadow-sm">
         <CardContent className="pt-6">
-          <BulkUploadForm classes={classes} subjects={subjects} terms={terms} />
+          <BulkUploadForm 
+            classes={classes} 
+            subjects={subjects} 
+            terms={terms} 
+            schoolId={schoolId} 
+          />
         </CardContent>
       </Card>
     </div>

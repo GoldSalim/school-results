@@ -3,20 +3,25 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Users, BookOpen, GraduationCap, Upload, FileText, Settings, LogOut, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Users, BookOpen, GraduationCap, Upload, FileText, Settings, LogOut, Menu, X, UserCheck, Megaphone, Heart } from 'lucide-react';
 import { signOut } from 'next-auth/react';
+import UserCard from '@/components/form/UserCard';
 
-export default function AdminSidebar() {
+// Receive props here
+export default function AdminSidebar({ userName, userRole }: { userName: string, userRole: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
 
   const navItems = [
     { name: 'Overview', href: '/admin/dashboard', icon: LayoutDashboard },
     { name: 'Students', href: '/admin/students', icon: Users },
+    { name: 'Teachers', href: '/admin/teachers', icon: UserCheck },
+    { name: 'Parents', href: '/admin/parents', icon: Heart },
     { name: 'Classes', href: '/admin/classes', icon: GraduationCap },
     { name: 'Subjects', href: '/admin/subjects', icon: BookOpen },
     { name: 'Upload Results', href: '/admin/results/upload', icon: Upload },
     { name: 'Manage Results', href: '/admin/results/manage', icon: FileText },
+    { name: 'Announcements', href: '/admin/announcements', icon: Megaphone },
     { name: 'Settings', href: '/admin/settings', icon: Settings },
   ];
 
@@ -67,8 +72,12 @@ export default function AdminSidebar() {
           })}
         </nav>
         
-        <div className="p-4 border-t border-white/10 mt-auto">
-          <button onClick={() => signOut({ callbackUrl: '/admin-login' })} className="flex items-center gap-3 px-3 py-2.5 w-full rounded-lg text-sm font-medium text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors">
+        <div className="px-4 py-2 border-t border-white/10">
+          <UserCard name={userName} role={userRole} />
+        </div>
+
+        <div className="p-4 border-t border-white/10">
+          <button onClick={() => signOut({ callbackUrl: '/login' })} className="flex items-center gap-3 px-3 py-2.5 w-full rounded-lg text-sm font-medium text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors">
             <LogOut className="h-5 w-5 shrink-0" />
             <span>Logout</span>
           </button>

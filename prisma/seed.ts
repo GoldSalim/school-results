@@ -40,19 +40,17 @@ async function main() {
     create: { sessionId: session.id, name: 'First Term', isCurrent: true },
   });
 
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
-  if (!adminPassword) {
-    throw new Error('SEED_ADMIN_PASSWORD env var required');
-  }
+  // RESTORED: Auth.js Admin User Setup
+  const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'ggold2862@gmail.com';
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? '123456';
 
-  // CHANGED: Update the password if the user already exists
   await db.user.upsert({
-    where: { email: process.env.SEED_ADMIN_EMAIL ?? 'admin@yourschool.ng' },
+    where: { email: adminEmail },
     update: {
       passwordHash: await hash(adminPassword, 12),
     },
     create: {
-      email: process.env.SEED_ADMIN_EMAIL ?? 'admin@yourschool.ng',
+      email: adminEmail,
       name: 'School Administrator',
       passwordHash: await hash(adminPassword, 12),
       role: 'ADMIN',

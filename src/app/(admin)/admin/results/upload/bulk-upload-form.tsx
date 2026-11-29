@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { saveBulkResults } from '@/server/actions/results';
 import { useRouter } from 'next/navigation';
-import { Loader2, Save } from 'lucide-react';
+import { Loader2, Save, RefreshCw } from 'lucide-react';
 
 type Class = { id: string; name: string };
 type Subject = { id: string; name: string };
@@ -14,7 +14,7 @@ type ScoreEntry = { firstCA: string, secondCA: string, thirdCA: string, exam: st
 type StudentData = { scores: Record<string, ScoreEntry>, teacherRemark: string, principalRemark: string };
 type ScoresState = Record<string, StudentData>;
 
-export default function BulkUploadForm({ classes, subjects, terms }: { classes: Class[], subjects: Subject[], terms: Term[] }) {
+export default function BulkUploadForm({ classes, subjects, terms, schoolId }: { classes: Class[], subjects: Subject[], terms: Term[], schoolId: string }) {
   const router = useRouter();
   const [classId, setClassId] = useState('');
   const [termId, setTermId] = useState('');
@@ -26,27 +26,63 @@ export default function BulkUploadForm({ classes, subjects, terms }: { classes: 
   const [fetching, setFetching] = useState(false);
   const [message, setMessage] = useState<{ type: 'error' | 'success', text: string } | null>(null);
 
-  useEffect(() => {
-    if (!classId) {
-      setStudents([]); setScores({}); return;
+  const fetchData = async () => {
+    if (!classId || !termId) {
+      setStudents([]);
+      setScores({});
+      return;
     }
+    
     setFetching(true);
-    fetch(`/api/admin/students?classId=${classId}`)
-      .then(res => res.json())
-      .then((data: Student[]) => {
-        setStudents(data);
-        const initialScores: ScoresState = {};
-        data.forEach((student) => {
-          initialScores[student.id] = { scores: {}, teacherRemark: '', principalRemark: '' };
-          subjects.forEach((subject) => {
-            initialScores[student.id].scores[subject.id] = { firstCA: '', secondCA: '', thirdCA: '', exam: '' };
-          });
+    
+    try {
+      const [studentsRes, resultsRes] = await Promise.all([
+        fetch(`/api/admin/students?classId=${classId}`, { cache: 'no-store' }),
+        fetch(`/api/admin/results?classId=${classId}&termId=${termId}`, { cache: 'no-store' })
+      ]);
+      
+      const studentsData = await studentsRes.json();
+      const resultsData = await resultsRes.json();
+      
+      setStudents(studentsData);
+      
+      const newScores: ScoresState = {};
+      studentsData.forEach((student: Student) => {
+        newScores[student.id] = { scores: {}, teacherRemark: '', principalRemark: '' };
+        
+        subjects.forEach((subject) => {
+          newScores[student.id].scores[subject.id] = { firstCA: '', secondCA: '', thirdCA: '', exam: '' };
         });
-        setScores(initialScores);
-        setFetching(false);
-      })
-      .catch(() => setFetching(false));
-  }, [classId, subjects]);
+
+        const existingResult = resultsData.find((r: any) => r.studentId === student.id);
+        if (existingResult) {
+          newScores[student.id].teacherRemark = existingResult.teacherRemark || '';
+          newScores[student.id].principalRemark = existingResult.principalRemark || '';
+          
+          existingResult.scores.forEach((score: any) => {
+            if (newScores[student.id].scores[score.subjectId]) {
+              newScores[student.id].scores[score.subjectId] = {
+                firstCA: score.firstCA > 0 ? String(score.firstCA) : '',
+                secondCA: score.secondCA > 0 ? String(score.secondCA) : '',
+                thirdCA: score.thirdCA > 0 ? String(score.thirdCA) : '',
+                exam: score.exam > 0 ? String(score.exam) : '',
+              };
+            }
+          });
+        }
+      });
+      
+      setScores(newScores);
+    } catch (err) {
+      console.error("Fetch Error:", err);
+    }
+    
+    setFetching(false);
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, [classId, termId]);
 
   function getGrade(total: number) {
     if (total >= 75) return { grade: 'A1', remark: 'Excellent' };
@@ -121,26 +157,39 @@ export default function BulkUploadForm({ classes, subjects, terms }: { classes: 
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl bg-white p-4 rounded-lg border shadow-sm">
-        <div>
-          <label className="block text-sm font-medium mb-1">Select Class</label>
-          <select value={classId} onChange={e => setClassId(e.target.value)} className="w-full border rounded-md px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#0A1F44] appearance-auto">
-            <option value="">Select Class...</option>
-            {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 max-w-2xl">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
+          <div>
+            <label className="block text-sm font-medium mb-1">Select Class</label>
+            <select value={classId} onChange={e => setClassId(e.target.value)} className="w-full border rounded-md px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#0A1F44] appearance-auto">
+              <option value="">Select Class...</option>
+              {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Select Term</label>
+            <select value={termId} onChange={e => setTermId(e.target.value)} className="w-full border rounded-md px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#0A1F44] appearance-auto">
+              <option value="">Select Term...</option>
+              {terms.map(t => <option key={t.id} value={t.id}>{t.session.name} - {t.name}</option>)}
+            </select>
+          </div>
         </div>
-        <div>
-          <label className="block text-sm font-medium mb-1">Select Term</label>
-          <select value={termId} onChange={e => setTermId(e.target.value)} className="w-full border rounded-md px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-[#0A1F44] appearance-auto">
-            <option value="">Select Term...</option>
-            {terms.map(t => <option key={t.id} value={t.id}>{t.session.name} - {t.name}</option>)}
-          </select>
-        </div>
+        
+        {classId && termId && (
+          <button 
+            onClick={fetchData} 
+            disabled={fetching}
+            className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-[#0A1F44] px-4 py-2 rounded-md font-medium transition self-end md:self-auto mb-1 h-[42px]"
+          >
+            <RefreshCw className={`h-4 w-4 ${fetching ? 'animate-spin' : ''}`} />
+            Refresh Scores
+          </button>
+        )}
       </div>
 
-      {fetching && <div className="text-sm text-slate-500">Loading students...</div>}
+      {fetching && <div className="text-sm text-slate-500 font-medium">Loading students and existing scores...</div>}
 
-      {classId && students.length > 0 && (
+      {classId && termId && students.length > 0 && !fetching && (
         <div className="space-y-6">
           {students.map(student => (
             <div key={student.id} className="bg-white border rounded-lg shadow-sm overflow-hidden">
@@ -152,7 +201,6 @@ export default function BulkUploadForm({ classes, subjects, terms }: { classes: 
                 </div>
               </div>
 
-              {/* SCROLLABLE TABLE FOR MOBILE */}
               <div className="overflow-x-auto w-full">
                 <table className="w-full text-sm text-left whitespace-nowrap min-w-[600px]">
                   <thead className="bg-slate-50 text-slate-600 border-b">
@@ -177,16 +225,16 @@ export default function BulkUploadForm({ classes, subjects, terms }: { classes: 
                         <tr key={subject.id} className="hover:bg-slate-50">
                           <td className="px-4 py-2 font-medium text-[#0A1F44]">{subject.name}</td>
                           <td className="px-2 py-2 border-l">
-                            <input type="number" min="0" max="10" value={s.firstCA} onChange={e => handleScoreChange(student.id, subject.id, 'firstCA', e.target.value)} className="w-12 border border-slate-300 rounded px-1 py-1 text-center focus:outline-none focus:border-[#0A1F44]" />
+                            <input key={`${student.id}-${subject.id}-ca1`} type="number" min="0" max="10" value={s.firstCA} onChange={e => handleScoreChange(student.id, subject.id, 'firstCA', e.target.value)} className="w-12 border border-slate-300 rounded px-1 py-1 text-center focus:outline-none focus:border-[#0A1F44]" />
                           </td>
                           <td className="px-2 py-2">
-                            <input type="number" min="0" max="10" value={s.secondCA} onChange={e => handleScoreChange(student.id, subject.id, 'secondCA', e.target.value)} className="w-12 border border-slate-300 rounded px-1 py-1 text-center focus:outline-none focus:border-[#0A1F44]" />
+                            <input key={`${student.id}-${subject.id}-ca2`} type="number" min="0" max="10" value={s.secondCA} onChange={e => handleScoreChange(student.id, subject.id, 'secondCA', e.target.value)} className="w-12 border border-slate-300 rounded px-1 py-1 text-center focus:outline-none focus:border-[#0A1F44]" />
                           </td>
                           <td className="px-2 py-2">
-                            <input type="number" min="0" max="10" value={s.thirdCA} onChange={e => handleScoreChange(student.id, subject.id, 'thirdCA', e.target.value)} className="w-12 border border-slate-300 rounded px-1 py-1 text-center focus:outline-none focus:border-[#0A1F44]" />
+                            <input key={`${student.id}-${subject.id}-ca3`} type="number" min="0" max="10" value={s.thirdCA} onChange={e => handleScoreChange(student.id, subject.id, 'thirdCA', e.target.value)} className="w-12 border border-slate-300 rounded px-1 py-1 text-center focus:outline-none focus:border-[#0A1F44]" />
                           </td>
                           <td className="px-2 py-2">
-                            <input type="number" min="0" max="70" value={s.exam} onChange={e => handleScoreChange(student.id, subject.id, 'exam', e.target.value)} className="w-14 border border-slate-300 rounded px-1 py-1 text-center focus:outline-none focus:border-[#0A1F44]" />
+                            <input key={`${student.id}-${subject.id}-ex`} type="number" min="0" max="70" value={s.exam} onChange={e => handleScoreChange(student.id, subject.id, 'exam', e.target.value)} className="w-14 border border-slate-300 rounded px-1 py-1 text-center focus:outline-none focus:border-[#0A1F44]" />
                           </td>
                           
                           <td className="px-2 py-2 text-center font-bold bg-slate-100 border-l text-slate-700">{total || '-'}</td>
@@ -241,7 +289,7 @@ export default function BulkUploadForm({ classes, subjects, terms }: { classes: 
         </div>
       )}
 
-      {classId && students.length > 0 && (
+      {classId && termId && students.length > 0 && (
         <div className="flex justify-end pt-4 sticky bottom-4">
           <button onClick={onSubmit} disabled={loading} className="flex items-center gap-2 bg-[#0A1F44] text-white px-6 py-3 rounded-md font-medium hover:bg-opacity-90 disabled:opacity-50 transition shadow-lg w-full md:w-auto justify-center">
             {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Save className="h-5 w-5" />}

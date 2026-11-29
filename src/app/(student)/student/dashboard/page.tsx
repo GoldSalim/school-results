@@ -4,6 +4,7 @@ import { requireStudent } from '@/lib/rbac';
 import { db } from '@/lib/db';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import Link from 'next/link';
+import AnnouncementAlert from '@/components/announcement-alert';
 
 export default async function StudentDashboard() {
   const { student } = await requireStudent();
@@ -14,12 +15,20 @@ export default async function StudentDashboard() {
     orderBy: { createdAt: 'desc' },
   });
 
+  const announcements = await db.announcement.findMany({
+    where: { schoolId: student.schoolId },
+    orderBy: { createdAt: 'desc' },
+    take: 3,
+  });
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-[#0A1F44]">Dashboard Overview</h1>
         <p className="text-sm text-slate-500">Welcome to your student portal.</p>
       </div>
+
+      <AnnouncementAlert announcements={announcements} />
 
       <div className="grid md:grid-cols-2 gap-6">
         <Card className="border-slate-200 shadow-sm">

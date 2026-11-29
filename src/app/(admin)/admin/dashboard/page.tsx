@@ -2,9 +2,12 @@ import { db } from '@/lib/db';
 import { requireAdmin } from '@/lib/rbac';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Users, GraduationCap, BookOpen, FileText, CheckCircle, Clock } from 'lucide-react';
+import UserCard from '@/components/form/UserCard';
+import { auth } from '@/lib/auth';
 
 export default async function AdminDashboardPage() {
   const { schoolId } = await requireAdmin();
+  const session = await auth();
 
   const [students, classes, subjects, published, drafts] = await Promise.all([
     db.student.count({ where: { schoolId } }),
@@ -29,6 +32,10 @@ export default async function AdminDashboardPage() {
           <h1 className="text-3xl font-bold text-[#0A1F44] tracking-tight">Dashboard</h1>
           <p className="text-slate-500 mt-1">Welcome back. Here is an overview of your school.</p>
         </div>
+        <UserCard 
+          name={session?.user?.name || 'Admin'} 
+          role={(session?.user as any)?.role || 'ADMIN'} 
+        />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">

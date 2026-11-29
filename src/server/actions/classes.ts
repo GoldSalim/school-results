@@ -5,7 +5,7 @@ import { db } from '@/lib/db';
 import { requireAdmin } from '@/lib/rbac';
 import { revalidatePath } from 'next/cache';
 
-const createClassSchema = z.object({
+const classSchema = z.object({
   name: z.string().min(1, 'Class name is required').max(50),
   level: z.string().max(50).optional(),
 });
@@ -13,7 +13,7 @@ const createClassSchema = z.object({
 export async function createClass(formData: FormData) {
   const { schoolId } = await requireAdmin();
   
-  const parsed = createClassSchema.safeParse({
+  const parsed = classSchema.safeParse({
     name: formData.get('name'),
     level: formData.get('level'),
   });
@@ -24,7 +24,11 @@ export async function createClass(formData: FormData) {
 
   try {
     await db.class.create({
-      data: { ...parsed.data, schoolId },
+      data: { 
+        name: parsed.data.name,
+        level: parsed.data.level,
+        schoolId 
+      },
     });
     revalidatePath('/admin/classes');
     return { success: true };
@@ -40,7 +44,7 @@ export async function updateClass(formData: FormData) {
   const { schoolId } = await requireAdmin();
   const classId = formData.get('classId') as string;
 
-  const parsed = createClassSchema.safeParse({
+  const parsed = classSchema.safeParse({
     name: formData.get('name'),
     level: formData.get('level'),
   });
@@ -52,7 +56,10 @@ export async function updateClass(formData: FormData) {
   try {
     await db.class.update({
       where: { id: classId, schoolId },
-      data: parsed.data,
+      data: {
+        name: parsed.data.name,
+        level: parsed.data.level,
+      },
     });
     revalidatePath('/admin/classes');
     return { success: true };
@@ -66,7 +73,6 @@ export async function updateClass(formData: FormData) {
 
 export async function deleteClass(classId: string) {
   const { schoolId } = await requireAdmin();
-
   try {
     await db.class.delete({
       where: { id: classId, schoolId },

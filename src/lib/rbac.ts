@@ -18,7 +18,7 @@ export async function requireAdmin() {
   const schoolId = (session.user as any).schoolId as string | undefined;
   
   if (role !== 'ADMIN' || !schoolId) {
-    redirect('/login'); // Or redirect to a "not authorized" page
+    redirect('/login');
   }
   
   return { userId: (session.user as any).id as string, schoolId };
