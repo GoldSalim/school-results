@@ -2,71 +2,123 @@
 
 import { useState } from 'react';
 import { signIn } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
-import { GraduationCap, ArrowRight } from 'lucide-react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { GraduationCap, KeyRound } from 'lucide-react';
+import { setupStudentPassword } from '@/server/actions/students';
 
 export default function LoginForm() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState('');
+  const params = useSearchParams();
+  const next = params.get('next') ?? '/';
+  
+  const [isActivating, setIsActivating] = useState(false);
+  const [admissionNo, setAdmissionNo] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSubmitLogin(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true); setErr(null);
+    setLoading(true); setErr(null); setSuccess(null);
     
-    const res = await signIn('credentials', { identifier, password, redirect: false });
+    // We pass 'identifier' to support Admins (email) and Students (Admission No)
+    const res = await signIn('credentials', { identifier: admissionNo, password, redirect: false });
     
     setLoading(false);
     if (res?.error) { 
-      setErr('Invalid Admission Number/Email or Password'); 
+      setErr('Invalid Admission Number or Password'); 
       return; 
     }
-    
-    // Redirect to root, which will route them to the right dashboard
-    router.push('/');
+    router.push(next);
     router.refresh();
+  }
+
+  async function onSubmitActivate(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true); setErr(null); setSuccess(null);
+
+    const formData = new FormData();
+    formData.append('admissionNo', admissionNo);
+    formData.append('password', password);
+
+    const res = await setupStudentPassword(formData);
+    
+    setLoading(false);
+    if (res.error) {
+      setErr(res.error);
+    } else {
+      setSuccess('Account activated successfully! Logging you in...');
+      setTimeout(async () => {
+        const loginRes = await signIn('credentials', { identifier: admissionNo, password, redirect: false });
+        if (loginRes?.error) {
+          setErr('Account created, but login failed. Please log in manually.');
+          setIsActivating(false);
+        } else {
+          router.push('/student/dashboard');
+          router.refresh();
+        }
+      }, 1000);
+    }
   }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] p-4">
-      <div className="w-full max-w-md bg-white rounded-xl shadow-lg p-8">
+      <div className="w-full max-w-md bg-white p-8 rounded-xl shadow-sm border border-slate-200 space-y-4">
         <div className="text-center mb-6">
-          <GraduationCap className="h-12 w-12 mx-auto text-[#0A1F44] mb-2" />
-          <h1 className="text-2xl font-bold text-[#0A1F44]">School Portal</h1>
-          <p className="text-sm text-slate-500">Log in to your account</p>
+          <GraduationCap className="h-12 w-12 mx-auto mb-4 text-[#0A1F44]" />
+          <h1 className="text-2xl font-bold text-[#0A1F44]">
+            {isActivating ? 'Activate Account' : 'School Portal'}
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            {isActivating ? 'Set a password to access your results.' : 'Welcome back. Sign in to continue.'}
+          </p>
         </div>
         
-        {err && <p className="text-sm text-red-600 bg-red-50 p-2 rounded text-center mb-4">{err}</p>}
+        {err && <p className="text-sm text-red-600 bg-red-50 p-2 rounded text-center">{err}</p>}
+        {success && <p className="text-sm text-green-700 bg-green-50 p-2 rounded text-center">{success}</p>}
         
-        <form onSubmit={onSubmit} className="space-y-4">
+        <form onSubmit={isActivating ? onSubmitActivate : onSubmitLogin} className="space-y-4">
           <div>
-            <label className="text-sm font-medium">Admission No. / Admin Email</label>
+            <label className="text-sm font-medium text-slate-700">Admission No / Admin Email</label>
             <input
-              type="text" required value={identifier} onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="e.g. JSS1-001 or admin@school.com" 
-              className="w-full border rounded px-3 py-2 mt-1 outline-none focus:ring-2 focus:ring-[#0A1F44]"
+              type="text" required value={admissionNo} onChange={(e) => setAdmissionNo(e.target.value)}
+              placeholder={isActivating ? "e.g. JSS1-001" : "e.g. JSS1-001 or admin@school.com"} 
+              className="w-full px-4 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-[#0A1F44] outline-none mt-1"
             />
           </div>
           
           <div>
-            <label className="text-sm font-medium">Password</label>
+            <label className="text-sm font-medium text-slate-700">
+              {isActivating ? 'Create Password' : 'Password'}
+            </label>
             <input
               type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••" 
-              className="w-full border rounded px-3 py-2 mt-1 outline-none focus:ring-2 focus:ring-[#0A1F44]"
+              placeholder={isActivating ? "Minimum 6 characters" : "••••••••"} 
+              className="w-full px-4 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-[#0A1F44] outline-none mt-1"
             />
           </div>
           
           <button
-            type="submit" disabled={loading}
-            className="w-full bg-[#0A1F44] text-white rounded py-2 font-medium hover:bg-opacity-90 disabled:opacity-50 flex justify-center items-center gap-2"
+            type="submit" disabled={loading || !!success}
+            className={`w-full py-3 rounded-lg font-semibold text-white transition-all disabled:opacity-70 ${
+              isActivating ? 'bg-green-600 hover:bg-green-700' : 'bg-[#0A1F44] hover:bg-opacity-90'
+            }`}
           >
-            {loading ? 'Signing in…' : 'Sign In'}
-            {!loading && <ArrowRight className="h-4 w-4" />}
+            {loading ? 'Processing…' : (isActivating ? 'Activate & Login' : 'Sign In')}
           </button>
         </form>
+
+        <div className="text-center pt-4 border-t mt-4">
+          <button 
+            type="button" 
+            onClick={() => { setIsActivating(!isActivating); setErr(null); setSuccess(null); setPassword(''); }}
+            className="text-sm font-medium text-blue-600 hover:underline flex items-center justify-center gap-2 w-full"
+          >
+            <KeyRound className="h-4 w-4" />
+            {isActivating ? "Already activated? Log in here" : "First time here? Activate your account"}
+          </button>
+        </div>
       </div>
     </div>
   );
