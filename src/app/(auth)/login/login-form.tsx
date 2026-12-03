@@ -4,7 +4,11 @@ import { useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { GraduationCap, KeyRound } from 'lucide-react';
-import { setupStudentPassword } from '@/server/actions/students';
+import { 
+  setupStudentPassword, 
+  setupParentPassword, 
+  setupTeacherPassword 
+} from '@/server/actions/students';
 
 export default function LoginForm() {
   const router = useRouter();
@@ -12,7 +16,7 @@ export default function LoginForm() {
   const next = params.get('next') ?? '/';
   
   const [isActivating, setIsActivating] = useState(false);
-  const [admissionNo, setAdmissionNo] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -22,12 +26,11 @@ export default function LoginForm() {
     e.preventDefault();
     setLoading(true); setErr(null); setSuccess(null);
     
-    // We pass 'identifier' to support Admins (email) and Students (Admission No)
-    const res = await signIn('credentials', { identifier: admissionNo, password, redirect: false });
+    const res = await signIn('credentials', { identifier, password, redirect: false });
     
     setLoading(false);
     if (res?.error) { 
-      setErr('Invalid Admission Number or Password'); 
+      setErr('Invalid Credentials. Please check and try again.'); 
       return; 
     }
     router.push(next);
@@ -39,10 +42,22 @@ export default function LoginForm() {
     setLoading(true); setErr(null); setSuccess(null);
 
     const formData = new FormData();
-    formData.append('admissionNo', admissionNo);
     formData.append('password', password);
 
-    const res = await setupStudentPassword(formData);
+    let res;
+
+    if (identifier.includes('@')) {
+      formData.append('email', identifier);
+      // Try Parent first
+      res = await setupParentPassword(formData);
+      // If Parent fails, try Teacher
+      if (res.error) {
+        res = await setupTeacherPassword(formData);
+      }
+    } else {
+      formData.append('admissionNo', identifier);
+      res = await setupStudentPassword(formData);
+    }
     
     setLoading(false);
     if (res.error) {
@@ -50,12 +65,12 @@ export default function LoginForm() {
     } else {
       setSuccess('Account activated successfully! Logging you in...');
       setTimeout(async () => {
-        const loginRes = await signIn('credentials', { identifier: admissionNo, password, redirect: false });
+        const loginRes = await signIn('credentials', { identifier, password, redirect: false });
         if (loginRes?.error) {
           setErr('Account created, but login failed. Please log in manually.');
           setIsActivating(false);
         } else {
-          router.push('/student/dashboard');
+          router.push('/'); 
           router.refresh();
         }
       }, 1000);
@@ -71,7 +86,7 @@ export default function LoginForm() {
             {isActivating ? 'Activate Account' : 'School Portal'}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            {isActivating ? 'Set a password to access your results.' : 'Welcome back. Sign in to continue.'}
+            {isActivating ? 'Set a password to access your portal.' : 'Welcome back. Sign in to continue.'}
           </p>
         </div>
         
@@ -80,12 +95,20 @@ export default function LoginForm() {
         
         <form onSubmit={isActivating ? onSubmitActivate : onSubmitLogin} className="space-y-4">
           <div>
-            <label className="text-sm font-medium text-slate-700">Admission No / Admin Email</label>
+            <label className="text-sm font-medium text-slate-700">
+              Email or Admission No
+            </label>
             <input
-              type="text" required value={admissionNo} onChange={(e) => setAdmissionNo(e.target.value)}
-              placeholder={isActivating ? "e.g. JSS1-001" : "e.g. JSS1-001 or admin@school.com"} 
+              type="text" required value={identifier} onChange={(e) => setIdentifier(e.target.value)}
+              placeholder={isActivating ? "e.g. JSS1-001 or parent@gmail.com" : "Enter email or admission no"} 
               className="w-full px-4 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-[#0A1F44] outline-none mt-1"
             />
+            {isActivating && (
+              <p className="text-xs text-slate-500 mt-2">
+                <strong>Students:</strong> Use your Admission Number.<br/>
+                <strong>Parents & Teachers:</strong> Use the Email you gave the school.
+              </p>
+            )}
           </div>
           
           <div>

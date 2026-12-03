@@ -9,7 +9,6 @@ import { revalidatePath } from 'next/cache';
 const createTeacherSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
-  password: z.string().min(6),
   subjectId: z.string(),
   classId: z.string(),
 });
@@ -20,7 +19,6 @@ export async function createTeacher(formData: FormData) {
   const parsed = createTeacherSchema.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
-    password: formData.get('password'),
     subjectId: formData.get('subjectId'),
     classId: formData.get('classId'),
   });
@@ -28,8 +26,10 @@ export async function createTeacher(formData: FormData) {
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   try {
-    const passwordHash = await hash(parsed.data.password, 12);
-    
+    // Generate a random temp password (they will change this on activation)
+    const tempPassword = Math.random().toString(36).slice(-8);
+    const passwordHash = await hash(tempPassword, 12);
+
     // Create the User and the Assignment
     await db.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -72,7 +72,6 @@ export async function updateTeacher(formData: FormData) {
 
   try {
     await db.$transaction(async (tx) => {
-      // 1. Update the User record
       await tx.user.update({
         where: { id: teacherId, schoolId },
         data: {
@@ -81,7 +80,6 @@ export async function updateTeacher(formData: FormData) {
         },
       });
 
-      // 2. Clear old assignments and set the new one
       await tx.teacherAssignment.deleteMany({
         where: { teacherId },
       });

@@ -10,7 +10,6 @@ const parentSchema = z.object({
   fullName: z.string().min(2),
   email: z.string().email(),
   phone: z.string().optional(),
-  password: z.string().min(6),
   studentIds: z.array(z.string()).min(1, 'Select at least one child'),
 });
 
@@ -23,17 +22,16 @@ export async function createParent(formData: FormData) {
     fullName: formData.get('fullName'),
     email: formData.get('email'),
     phone: formData.get('phone'),
-    password: formData.get('password'),
     studentIds,
   });
 
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   try {
-    const passwordHash = await hash(parsed.data.password, 12);
+    const tempPassword = Math.random().toString(36).slice(-8);
+    const passwordHash = await hash(tempPassword, 12);
 
     await db.$transaction(async (tx) => {
-      // 1. Create User account for login
       const user = await tx.user.create({
         data: {
           email: parsed.data.email.toLowerCase(),
@@ -44,7 +42,6 @@ export async function createParent(formData: FormData) {
         },
       });
 
-      // 2. Create Parent record
       const parent = await tx.parent.create({
         data: {
           fullName: parsed.data.fullName,
@@ -55,7 +52,6 @@ export async function createParent(formData: FormData) {
         },
       });
 
-      // 3. Link Students to the Parent
       await tx.student.updateMany({
         where: { id: { in: parsed.data.studentIds }, schoolId },
         data: { parentId: parent.id },

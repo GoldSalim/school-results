@@ -16,9 +16,10 @@ export default function TeacherForm({ classes, subjects }: { classes: any[], sub
     const formData = new FormData(e.currentTarget);
     const res = await createTeacher(formData);
     
-    if (res.error) setError(res.error);
-    else {
-      alert('Teacher account created!');
+    if (res.error) {
+      setError(res.error);
+    } else {
+      alert('Teacher account created! The teacher can now activate their account on the login page.');
       (e.target as HTMLFormElement).reset();
       router.refresh();
     }
@@ -37,10 +38,9 @@ export default function TeacherForm({ classes, subjects }: { classes: any[], sub
         <label className="text-sm font-medium">Email Address</label>
         <input name="email" type="email" required className="w-full border rounded px-3 py-2 mt-1" />
       </div>
-      <div>
-        <label className="text-sm font-medium">Password</label>
-        <input name="password" type="password" required minLength={6} className="w-full border rounded px-3 py-2 mt-1" />
-      </div>
+      
+      {/* Password field removed. The teacher will set it on first login. */}
+
       <div>
         <label className="text-sm font-medium">Assign Subject</label>
         <select name="subjectId" required className="w-full border rounded px-3 py-2 mt-1 bg-white">

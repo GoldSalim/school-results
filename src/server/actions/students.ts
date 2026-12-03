@@ -93,9 +93,8 @@ export async function deleteStudent(studentId: string) {
 }
 
 // ==========================================
-// NEW: STUDENT SELF-ACTIVATION (WITH RETRY)
+// STUDENT SELF-ACTIVATION
 // ==========================================
-
 export async function setupStudentPassword(formData: FormData) {
   const admissionNo = formData.get('admissionNo') as string;
   const password = formData.get('password') as string;
@@ -105,7 +104,6 @@ export async function setupStudentPassword(formData: FormData) {
 
   const attemptRegistration = async (retries = 3): Promise<{ success?: boolean, error?: string }> => {
     try {
-      // Search case-insensitively and trim spaces
       const student = await db.student.findFirst({
         where: { 
           admissionNo: {
@@ -123,7 +121,6 @@ export async function setupStudentPassword(formData: FormData) {
       await db.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: {
-            // GENERATE A FAKE INTERNAL EMAIL SO THE DATABASE ACCEPTS IT
             email: `${student.admissionNo.toLowerCase()}@student.local`, 
             name: student.fullName,
             passwordHash,
@@ -141,15 +138,75 @@ export async function setupStudentPassword(formData: FormData) {
       return { success: true };
     } catch (error: any) {
       if (retries > 0 && (error.code === 'P1001' || error.message.includes("Can't reach database server") || error.message.includes("Timed out"))) {
-        console.log(`Database asleep. Retrying in 2 seconds... (${retries} retries left)`);
         await new Promise(res => setTimeout(res, 2000));
         return attemptRegistration(retries - 1);
       }
-      
-      console.error("Registration Error:", error);
       return { error: `Registration failed: ${error.message || 'Unknown error'}` };
     }
   };
 
   return attemptRegistration();
+}
+
+// ==========================================
+// PARENT SELF-ACTIVATION
+// ==========================================
+export async function setupParentPassword(formData: FormData) {
+  const email = formData.get('email') as string;
+  const password = formData.get('password') as string;
+
+  if (!email || !password) return { error: 'Missing fields' };
+  if (password.length < 6) return { error: 'Password must be at least 6 characters long.' };
+
+  try {
+    const parent = await db.parent.findUnique({
+      where: { email: email.toLowerCase().trim() },
+      include: { user: true }
+    });
+
+    if (!parent || !parent.user) return { error: 'Parent account not found. Please contact the school admin.' };
+
+    const passwordHash = await hash(password, 12);
+
+    await db.user.update({
+      where: { id: parent.user.id },
+      data: { passwordHash, isActive: true },
+    });
+
+    return { success: true };
+  } catch (error) {
+    console.error(error);
+    return { error: 'Activation failed. Please try again.' };
+  }
+}
+
+// ==========================================
+// TEACHER SELF-ACTIVATION
+// ==========================================
+export async function setupTeacherPassword(formData: FormData) {
+  const email = formData.get('email') as string;
+  const password = formData.get('password') as string;
+
+  if (!email || !password) return { error: 'Missing fields' };
+  if (password.length < 6) return { error: 'Password must be at least 6 characters long.' };
+
+  try {
+    const user = await db.user.findFirst({
+      where: { email: email.toLowerCase().trim(), role: 'TEACHER' },
+    });
+
+    if (!user) return { error: 'Teacher account not found. Please contact the school admin.' };
+
+    const passwordHash = await hash(password, 12);
+
+    await db.user.update({
+      where: { id: user.id },
+      data: { passwordHash, isActive: true },
+    });
+
+    return { success: true };
+  } catch (error) {
+    console.error(error);
+    return { error: 'Activation failed. Please try again.' };
+  }
 }
