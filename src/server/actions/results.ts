@@ -127,19 +127,64 @@ export async function saveBulkResults(input: any) {
 // ==========================================
 export async function publishResults(resultIds: string[], principalRemark?: string) {
   const { userId, schoolId } = await requireAdmin();
+  
   try {
-    await db.result.updateMany({
-      where: { id: { in: resultIds }, schoolId },
-      data: { 
-        status: 'PUBLISHED', 
-        publishedById: userId, 
-        publishedAt: new Date(),
-        ...(principalRemark !== undefined && principalRemark !== '' && { principalRemark })
-      },
+    await db.$transaction(async (tx) => {
+      // 1. Publish the selected results
+      await tx.result.updateMany({
+        where: { id: { in: resultIds }, schoolId },
+        data: { 
+          status: 'PUBLISHED', 
+          publishedById: userId, 
+          publishedAt: new Date(),
+          ...(principalRemark !== undefined && principalRemark !== '' && { principalRemark })
+        },
+      });
+
+      // 2. Calculate positions for the affected classes
+      const publishedResults = await tx.result.findMany({
+        where: { id: { in: resultIds }, schoolId },
+        select: { classId: true, termId: true },
+      });
+
+      const uniqueClassTerms = Array.from(new Set(publishedResults.map(r => `${r.classId}-${r.termId}`)))
+        .map(str => {
+          const [classId, termId] = str.split('-');
+          return { classId, termId };
+        });
+
+      for (const { classId, termId } of uniqueClassTerms) {
+        const allResults = await tx.result.findMany({
+          where: { classId, termId, schoolId, status: 'PUBLISHED' },
+          orderBy: { average: 'desc' },
+          select: { id: true, average: true },
+        });
+
+        const totalStudents = allResults.length;
+
+        let currentPosition = 1;
+        for (let i = 0; i < allResults.length; i++) {
+          if (i > 0 && allResults[i].average !== allResults[i - 1].average) {
+            currentPosition = i + 1;
+          }
+
+          await tx.result.update({
+            where: { id: allResults[i].id },
+            data: { 
+              position: currentPosition, 
+              totalStudentsInClass: totalStudents 
+            },
+          });
+        }
+      }
     });
+
     revalidatePath('/admin/results/manage');
+    revalidatePath('/student/results');
+    revalidatePath('/parent');
     return { success: true };
   } catch (error) {
+    console.error("Publish Error:", error);
     return { error: 'Failed to publish results.' };
   }
 }
@@ -186,7 +231,7 @@ export async function saveTeacherScores({ classId, subjectId, termId, scores, te
           },
           update: { 
             teacherRemark: teacherRemark,
-            status: 'DRAFT' // FORCE BACK TO DRAFT SO ADMIN MUST RE-PUBLISH
+            status: 'DRAFT'
           },
         });
 

@@ -4,6 +4,12 @@ import { requireStudent } from '@/lib/rbac';
 import { db } from '@/lib/db';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
+function getOrdinal(n: number) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
 export default async function StudentResultsPage() {
   const { student } = await requireStudent();
 
@@ -49,8 +55,6 @@ export default async function StudentResultsPage() {
                   </a>
                 </CardHeader>
                 <CardContent className="p-0">
-                  
-                  {/* Scrollable table container */}
                   <div className="overflow-x-auto w-full">
                     <table className="w-full text-sm text-left whitespace-nowrap min-w-[600px]">
                       <thead className="bg-white text-slate-500 border-b">
@@ -92,6 +96,14 @@ export default async function StudentResultsPage() {
                           <td className="px-6 py-3" colSpan={5}>Overall Average</td>
                           <td className="px-6 py-3" colSpan={2}>{average}%</td>
                         </tr>
+                        {result.position && (
+                          <tr className="border-t">
+                            <td className="px-6 py-3 text-[#0A1F44]" colSpan={5}>Position in Class</td>
+                            <td className="px-6 py-3 text-[#0A1F44]" colSpan={2}>
+                              {getOrdinal(result.position)} out of {result.totalStudentsInClass}
+                            </td>
+                          </tr>
+                        )}
                       </tfoot>
                     </table>
                   </div>

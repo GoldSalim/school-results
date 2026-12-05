@@ -3,6 +3,12 @@ import PDFDocument from 'pdfkit';
 import { db } from '@/lib/db';
 import { requireStudent } from '@/lib/rbac';
 
+function getOrdinal(n: number) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ resultId: string }> }
@@ -85,6 +91,13 @@ export async function GET(
     doc.font('Helvetica-Bold')
       .text(`Total Score: ${result.totalScore ?? '-'}`, 40, y, { continued: true })
       .text(`Average: ${result.average?.toFixed(2) ?? '-'}`, { align: 'right' });
+
+    // Position in PDF
+    y += 20;
+    if (result.position && result.totalStudentsInClass) {
+      doc.font('Helvetica-Bold')
+        .text(`Position in Class: ${getOrdinal(result.position)} out of ${result.totalStudentsInClass}`, 40, y);
+    }
 
     // Add Remarks to PDF
     y += 30;

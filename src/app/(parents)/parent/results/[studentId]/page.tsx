@@ -7,6 +7,12 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 
+function getOrdinal(n: number) {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
 export default async function ParentChildResultsPage({ params }: { params: Promise<{ studentId: string }> }) {
   const { studentId } = await params;
   const session = await auth();
@@ -15,7 +21,6 @@ export default async function ParentChildResultsPage({ params }: { params: Promi
 
   if (role !== 'PARENT') redirect('/login');
 
-  // 1. Verify this parent owns this child
   const parent = await db.parent.findUnique({
     where: { userId },
     include: { children: { where: { id: studentId }, include: { class: true } } }
@@ -27,7 +32,6 @@ export default async function ParentChildResultsPage({ params }: { params: Promi
 
   const child = parent.children[0];
 
-  // 2. Fetch the published results
   const results = await db.result.findMany({
     where: { studentId: child.id, status: 'PUBLISHED' },
     include: {
@@ -115,6 +119,14 @@ export default async function ParentChildResultsPage({ params }: { params: Promi
                           <td className="px-6 py-3" colSpan={5}>Overall Average</td>
                           <td className="px-6 py-3" colSpan={2}>{average}%</td>
                         </tr>
+                        {result.position && (
+                          <tr className="border-t">
+                            <td className="px-6 py-3 text-[#0A1F44]" colSpan={5}>Position in Class</td>
+                            <td className="px-6 py-3 text-[#0A1F44]" colSpan={2}>
+                              {getOrdinal(result.position)} out of {result.totalStudentsInClass}
+                            </td>
+                          </tr>
+                        )}
                       </tfoot>
                     </table>
                   </div>
